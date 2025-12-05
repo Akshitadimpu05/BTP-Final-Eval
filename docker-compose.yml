@@ -1,0 +1,134 @@
+version: '3.8'
+
+services:
+  # Central Server
+  central-server:
+    build:
+      context: ./central-server
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./btp/models:/app/models
+      - ./btp/processed_data:/app/processed_data
+    depends_on:
+      - prometheus
+    networks:
+      - ddos-network
+
+  # Fog Node 1
+  fog-node-1:
+    build:
+      context: ./fog-node
+      dockerfile: Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - NODE_ID=fog-node-1
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    volumes:
+      - ./btp/models:/app/models
+      - ./btp/processed_data:/app/processed_data
+    depends_on:
+      - central-server
+    networks:
+      - ddos-network
+
+  # Fog Node 2
+  fog-node-2:
+    build:
+      context: ./fog-node
+      dockerfile: Dockerfile
+    ports:
+      - "8002:8002"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - NODE_ID=fog-node-2
+      - PORT=8002
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    volumes:
+      - ./btp/models:/app/models
+      - ./btp/processed_data:/app/processed_data
+    depends_on:
+      - central-server
+    networks:
+      - ddos-network
+
+  # Fog Node 3
+  fog-node-3:
+    build:
+      context: ./fog-node
+      dockerfile: Dockerfile
+    ports:
+      - "8003:8003"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - NODE_ID=fog-node-3
+      - PORT=8003
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    volumes:
+      - ./btp/models:/app/models
+      - ./btp/processed_data:/app/processed_data
+    depends_on:
+      - central-server
+    networks:
+      - ddos-network
+
+  # Traffic Simulator
+  traffic-simulator:
+    build:
+      context: ./traffic-simulator
+      dockerfile: Dockerfile
+    environment:
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - fog-node-1
+      - fog-node-2
+      - fog-node-3
+    networks:
+      - ddos-network
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - ddos-network
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - ddos-network
+
+networks:
+  ddos-network:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
